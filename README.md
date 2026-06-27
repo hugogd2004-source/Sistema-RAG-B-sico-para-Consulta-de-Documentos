@@ -1,0 +1,1 @@
+# Sistema-RAG-B-sico-para-Consulta-de-Documentos
