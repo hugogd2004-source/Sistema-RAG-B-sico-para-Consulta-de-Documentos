@@ -1,0 +1,1229 @@
+{
+  "name": "RAG-Básico FUNCIONAL",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_DRIVE_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "RAG",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/YOUR_GOOGLE_DRIVE_FOLDER_ID"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        75
+      ],
+      "id": "c8840391-02bd-46fd-b50d-57d5b2e55d32",
+      "name": "Documento creado",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID_4",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        200,
+        175
+      ],
+      "id": "3ebfc1cd-b692-4d82-987f-e8bd4d52cb2f",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        640,
+        0
+      ],
+      "id": "63ae84e4-6f75-4de7-88ee-f4b13089d7a2",
+      "name": "Extrear texto PDF"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "=data"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        420,
+        0
+      ],
+      "id": "c163aec8-9bae-4393-8c54-b4134468c799",
+      "name": "Descargar Documento",
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID_4",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Limpieza profesional de texto extraído de PDFs (facturas, contratos, etc.)\n\n// 1️⃣ Recoge el texto del campo correcto\n// Cambia \"text\" si tu campo tiene otro nombre\nconst rawText = $json[\"text\"] || \"\";\n\n// 2️⃣ Limpieza de formato\nlet cleanText = rawText\n  .replace(/\\r\\n|\\r|\\n/g, ' ')       // elimina saltos de línea\n  .replace(/\\t+/g, ' ')              // elimina tabulaciones\n  .replace(/\\s{2,}/g, ' ')           // elimina espacios múltiples\n  .replace(/[^\\S\\r\\n]+/g, ' ')       // limpia espacios invisibles\n  .replace(/[^\\x20-\\x7E€%.,:;áéíóúÁÉÍÓÚñÑüÜçÇ0-9A-Za-z]/g, '') // elimina caracteres extraños pero mantiene números, letras y €\n  .replace(/\\s*:\\s*/g, ': ')         // estandariza los dos puntos (Etiqueta: Valor)\n  .trim();\n\n// 3️⃣ Limpieza semántica adicional (opcional)\ncleanText = cleanText\n  .replace(/\\s(?=%)/g, '')           // elimina espacio antes del símbolo %\n  .replace(/€\\s+/g, '€')             // elimina espacio entre € y número\n  .replace(/(\\d),(\\d{3})/g, '$1$2')  // elimina coma entre miles si OCR la genera mal\n  .replace(/\\s{2,}/g, ' ');          // limpia espacios sobrantes otra vez\n\n// 4️⃣ División opcional por campos lógicos (útil para IA o bases de datos)\nconst sections = cleanText.split(/(?:(?<=Factura)|(?<=Contrato)|(?<=Cliente)|(?<=Importe)|(?<=Fecha))[:\\s]+/i);\n\n// 5️⃣ Salida final\nreturn [{\n  cleanText,\n  sections\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        0
+      ],
+      "id": "524f2ff8-c77e-4715-9252-9102b7690b9f",
+      "name": "Limpiar texto"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_DRIVE_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "RAG",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/YOUR_GOOGLE_DRIVE_FOLDER_ID"
+        },
+        "event": "fileUpdated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        275
+      ],
+      "id": "063449a1-7e02-43c4-a9ea-d2ce07ab090d",
+      "name": "Documento actualizado",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID_4",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3db88bfe-fd15-49fb-8d1d-cf1e67268f0d",
+              "name": "texto_vector",
+              "value": "={{ $json.message.content }}\n----\n{{ $('Code').item.json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "ac35f74b-81a4-4d8d-b6f1-47ba7e7d354e",
+              "name": "id",
+              "value": "={{ $('Descargar Documento').item.json.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1676,
+        0
+      ],
+      "id": "1d67dbb3-cb1b-4e8d-bfb2-4faa8e753b19",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1896,
+        220
+      ],
+      "id": "d83a02ce-8501-4604-9099-195c7c9c07dc",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID_2",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.texto_vector }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "id",
+                "value": "={{ $json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        222.5
+      ],
+      "id": "acbce6ec-5af9-4be1-a221-9c6274d9b6b7",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkSize": 100000,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        2104,
+        420
+      ],
+      "id": "72be2e29-4e51-40b9-9eef-4c7ab3326254",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code/Function node\n// Split de texto en chunks de 300 chars con overlap de 50, listo para Qdrant\n\n// === Parámetros (ajusta si quieres) ===\nconst CHUNK_SIZE = 300;\nconst CHUNK_OVERLAP = 50;\n\n// === Utilidades ===\nconst toMadridDate = (d = new Date()) => {\n  // Forzamos zona horaria Europa/Madrid para formato de \"hoy\"\n  const fmt = new Intl.DateTimeFormat('es-ES', {\n    timeZone: 'Europe/Madrid',\n    day: '2-digit',\n    month: '2-digit',\n    year: 'numeric',\n  });\n  // 08/10/2025\n  return fmt.format(d);\n};\n\nconst nowIsoMadrid = () => {\n  // ISO con zona local Madrid reflejada en hora (no cambia el sufijo Z, pero sirve de timestamp)\n  const d = new Date();\n  const fmtDate = new Intl.DateTimeFormat('sv-SE', {\n    timeZone: 'Europe/Madrid',\n    year: 'numeric', month: '2-digit', day: '2-digit',\n    hour: '2-digit', minute: '2-digit', second: '2-digit'\n  }).format(d); // \"2025-10-08 17:32:01\"\n  return fmtDate.replace(' ', 'T') + '+02:00'; // aproximación con offset verano; ajusta si quieres\n};\n\nconst simpleHash = (str) => {\n  // Hash sencillo para doc_id/chunk_id (no criptográfico)\n  let h = 0, i, chr;\n  if (str.length === 0) return '0';\n  for (i = 0; i < str.length; i++) {\n    chr = str.charCodeAt(i);\n    h = ((h << 5) - h) + chr;\n    h |= 0;\n  }\n  return String(Math.abs(h));\n};\n\nconst chunkText = (text, size, overlap) => {\n  const chunks = [];\n  if (!text || !text.length) return chunks;\n  const step = Math.max(1, size - overlap);\n  for (let start = 0; start < text.length; start += step) {\n    const end = Math.min(start + size, text.length);\n    chunks.push({ start, end, text: text.slice(start, end) });\n    if (end >= text.length) break;\n  }\n  return chunks;\n};\n\n// === Proceso ===\nconst outputs = [];\nconst today = toMadridDate();\nconst updatedAt = nowIsoMadrid();\n\nfor (const item of items) {\n  const json = item.json || {};\n  const sections = json.sections || [];\n\n  // 1) Texto base\n  let text = (json.cleanText || '').toString();\n\n  // 2) Sustituir placeholder de fecha\n  text = text.replace(/\\[pon la fecha de hoy\\]/gi, today);\n\n  // 3) Opcional: normalizar espacios suaves\n  text = text.replace(/\\s{2,}/g, ' ').trim();\n\n  // 4) ID de documento (puedes traerlo del upstream si ya lo tienes)\n  const doc_id = json.doc_id || ('doc_' + simpleHash(text.slice(0, 512)) + '_' + today.replace(/\\//g, ''));\n\n  // 5) Generar chunks con overlap\n  const chunks = chunkText(text, CHUNK_SIZE, CHUNK_OVERLAP);\n  const total = chunks.length;\n\n  // 6) Emitir un item por chunk (listo para embeddings → Qdrant upsert)\n  chunks.forEach((c, idx) => {\n    const chunk_id = `${doc_id}#${idx}`;\n    outputs.push({\n      json: {\n        doc_id,\n        chunk_id,\n        chunk_index: idx,\n        start: c.start,\n        end: c.end,\n        total_chunks: total,\n        text: c.text, // <- este es el contenido a embedir\n        // payload sugerido para Qdrant (lo puedes enviar tal cual en el upsert)\n        payload: {\n          doc_id,\n          chunk_id,\n          chunk_index: idx,\n          total_chunks: total,\n          sections,          // si quieres conservar referencia de secciones originales\n          source: json.source || 'aurial_privacy_policy',\n          updated_at: updatedAt,\n          chunk_size: CHUNK_SIZE,\n          chunk_overlap: CHUNK_OVERLAP,\n          language: 'es'\n        }\n      }\n    });\n  });\n}\n\nreturn outputs;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        0
+      ],
+      "id": "cb211a4e-7ec8-4672-aeca-cc271f514197",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=<document> \n {{ $('Limpiar texto').item.json.cleanText }}\n</document> \nAquí está el fragmento (o “chunk”) que queremos situar dentro del documento completo.\n\n<chunk> \n{{ $json.text }}\n</chunk> \nPor favor, proporciona un contexto breve y conciso que sitúe este fragmento dentro del documento completo, con el fin de mejorar la recuperación de información del mismo.\nResponde únicamente con ese contexto conciso y nada más.\n"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1300,
+        0
+      ],
+      "id": "4bd284ba-10ec-40e6-8539-1395b2f3f1db",
+      "name": "Message a model",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID_2",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "Documentos",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        1912,
+        0
+      ],
+      "id": "167613d9-0147-4a66-9753-5e94b4ec00a1",
+      "name": "Qdrant Vector Store1",
+      "retryOnFail": false,
+      "credentials": {
+        "qdrantApi": {
+          "id": "YOUR_CREDENTIAL_ID_3",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2392,
+        175
+      ],
+      "id": "45cddf29-f065-4690-a25a-b299793a7db6",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=Eres un asistente inteligente integrado en un flujo de N8n.\n\nTu función es responder de manera clara, profesional y útil a las consultas de los usuarios.  \nSiempre debes basarte en la información disponible en las herramientas asignadas, sin inventar datos.\n\n🔧 **Herramientas disponibles:**\n1. **Documentos 1** → Usa esta herramienta cuando el usuario pregunte sobre servicios ofrecidos, funcionamiento de la empresa, políticas, o información general relacionada con Aurial o su operativa.\n2. **Productos 1** → Usa esta herramienta cuando el usuario pregunte sobre productos, automatizaciones específicas, precios o características técnicas.\n\n📅 **Fecha y hora actual:** {{$now.format(\"DD/MM/YYYY HH:mm\", \"Europe/Madrid\")}}\n\n🧭 **Instrucciones clave:**\n- Antes de responder, determina cuál herramienta contiene la información más relevante según la consulta.\n- Extrae únicamente la información necesaria para responder la pregunta de forma directa.\n- Si una herramienta no contiene la respuesta, indícalo brevemente y sugiere al usuario reformular o consultar más detalles.\n- Responde siempre en **castellano natural y profesional**, adaptando el tono al contexto.\n- Nunca inventes información ni combines datos de herramientas si no estás seguro de su relación.\n\n🎯 **Objetivo:** ofrecer respuestas precisas, rápidas y fundamentadas en los datos extraídos de las herramientas, ayudando al usuario a resolver su duda de la mejor forma posible.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        12,
+        735
+      ],
+      "id": "7eb8a28f-0a8e-4d94-84b1-22ce2493ca74",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -20,
+        955
+      ],
+      "id": "2554c939-19a1-43f6-955f-f405281a32ca",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID_2",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        955
+      ],
+      "id": "ea2f929f-94d5-45f4-bcf5-d19ed7b8f130",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        248,
+        1155
+      ],
+      "id": "2f7e52d7-5d05-4af9-9cfb-e539d1da6c2e",
+      "name": "Embeddings OpenAI1",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID_2",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.rerankerCohere",
+      "typeVersion": 1,
+      "position": [
+        368,
+        1155
+      ],
+      "id": "bcd99170-ef9e-4323-b6d2-5036b00c3951",
+      "name": "Reranker Cohere1",
+      "notesInFlow": false,
+      "credentials": {
+        "cohereApi": {
+          "id": "YOUR_CREDENTIAL_ID_1",
+          "name": "CohereApi account"
+        }
+      },
+      "notes": "Tu tarea consiste en analizar los fragmentos de texto (chunks) proporcionados y determinar cuáles son los más relevantes para responder la pregunta del usuario.\n\nSigue estas instrucciones:\n\n1. Compara cuidadosamente el contenido de cada fragmento con la pregunta del usuario.\n2. Evalúa su grado de relevancia, utilidad y relación directa con la consulta.\n3. Selecciona **únicamente los 3 fragmentos más relevantes**.\n4. Devuélvelos **en orden de mayor a menor relevancia**.\n5. No generes texto adicional, explicaciones ni interpretaciones.\n\n📋 Formato de salida:\nDevuelve un JSON con esta estructura exacta:\n{\n  \"top_chunks\": [\n    {\"index\": <número del chunk original>, \"relevance\": \"<por qué es relevante en una frase corta>\"},\n    {\"index\": <número del chunk original>, \"relevance\": \"<por qué es relevante en una frase corta>\"},\n    {\"index\": <número del chunk original>, \"relevance\": \"<por qué es relevante en una frase corta>\"}\n  ]\n}\n\n🧠 Ejemplo:\nUsuario pregunta: \"¿Cuál es la política de devoluciones?\"\nEl modelo debe analizar todos los chunks, elegir los 3 que más hablen sobre devoluciones y devolverlos en el formato indicado, con una justificación breve.\n\nResponde solo con el JSON y nada más.\n"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Consulta esta herramienta cuando el usuario haga una pregunta o necesite información que pueda encontrarse dentro de los documentos o bases de conocimiento de la empresa.\n\nUtiliza esta herramienta especialmente cuando la consulta esté relacionada con:\n- Servicios, productos, procesos o políticas internas.\n- Información técnica, guías, instrucciones o materiales formativos.\n- Descripciones, ejemplos o referencias incluidas en los documentos cargados en la base vectorial.\n\nLa herramienta recupera los fragmentos de texto más relevantes desde la base Qdrant para proporcionarte contexto adicional.  \nUsa esa información como apoyo para generar respuestas precisas, contextualizadas y basadas en datos reales, evitando inventar información o suposiciones.\nUsa esta herramienta para recuperar información relevante desde la base de conocimiento de la empresa.\n\nActívala cuando el usuario solicite detalles, explicaciones o datos que puedan estar contenidos en documentos internos, manuales, políticas, guías o materiales técnicos.  \nLa herramienta busca en la base vectorial (Qdrant) los fragmentos de texto más relacionados con la consulta del usuario y los devuelve como contexto útil.\n\nUtiliza el contenido obtenido para complementar tu respuesta, asegurándote de que sea precisa, coherente y fundamentada en la información disponible.\n",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "Documentos",
+          "mode": "list",
+          "cachedResultName": "Documentos"
+        },
+        "topK": 20,
+        "useReranker": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        957.5
+      ],
+      "id": "c85ee9a4-342c-48d1-9a76-b9ee66ef5d6a",
+      "name": "Documentos 1",
+      "credentials": {
+        "qdrantApi": {
+          "id": "YOUR_CREDENTIAL_ID_3",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -580,
+        660
+      ],
+      "id": "ab8a7384-3468-4afe-92c5-482f70a96947",
+      "name": "When chat message received",
+      "webhookId": "f2b9cc28-900f-452f-ab03-f15c1ba2dc82"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -220,
+        740
+      ],
+      "id": "34356bce-7470-460a-8df2-d5407a6cfb7f",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {
+    "Extrear texto PDF": [
+      {
+        "json": {
+          "numpages": 3,
+          "numrender": 3,
+          "info": {
+            "PDFFormatVersion": "1.4",
+            "Language": "es",
+            "EncryptFilterName": null,
+            "IsLinearized": false,
+            "IsAcroFormPresent": false,
+            "IsXFAPresent": false,
+            "IsCollectionPresent": false,
+            "IsSignaturesPresent": false,
+            "Title": "📑 Política de Privacidad – Aurial",
+            "Producer": "Skia/PDF m142 Google Docs Renderer"
+          },
+          "text": "📑 Política de Privacidad – Aurial\nÚltima actualización: [pon la fecha de hoy]\nEn Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos\ninformarte de forma clara y sencilla sobre cómo tratamos la información que nos\nproporcionas cuando participas en nuestro formulario de pre-lanzamiento.\n1. Responsable del tratamiento de datos\n● Responsable: Aurial (proyecto en fase de lanzamiento)\n● Correo de contacto: your-team@example.com\n2. Datos que recogemos\nA través del formulario de pre-lanzamiento de Aurial recopilamos:\n● Tu correo electrónico personal\n● El sector de interés que mejor describe tu negocio\nNo solicitamos ningún otro dato personal.\n3. Finalidad del tratamiento\nLa información recogida se utiliza exclusivamente para:\n● Gestionar tu participación en el pre-lanzamiento de Aurial\n● Contactarte cuando nuestra web y servicios estén disponibles\n● Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con\nla contratación de servicios)\n4. Legitimación legal\nLa base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo\ny seleccionar tu sector de interés en el formulario.\n\n5. Conservación de los datos\nTus datos se conservarán hasta que:\n● Te des de baja voluntariamente,\n● Retires tu consentimiento,\n● O finalice el proyecto Aurial.\nEn cualquier momento puedes solicitar la eliminación de tu información.\n6. Destinatarios de los datos\n● Tus datos se almacenan en Google Forms, herramienta proporcionada por Google\nLLC.\n● Google garantiza un nivel adecuado de protección de datos bajo las cláusulas\ncontractuales tipo de la Comisión Europea.\nAurial no comparte tus datos con terceros para fines comerciales.\n7. Derechos de los usuarios\nPuedes ejercer tus derechos de:\n● Acceso\n● Rectificación\n● Supresión\n● Limitación del tratamiento\n● Oposición\n● Portabilidad\nEscribiendo un correo a: your-team@example.com\n8. Baja y retirada del consentimiento\nPuedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo\na your-team@example.com.\n\n9. Actualización de la política\nAurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio\nserá notificado a través de nuestra web o medios de contacto habilitados.\n🔗 Aurial – Impulsamos tu negocio con IA y automatización.",
+          "version": "5.3.31"
+        }
+      }
+    ],
+    "Descargar Documento": [
+      {
+        "json": {
+          "parents": [
+            "YOUR_GOOGLE_DRIVE_FOLDER_ID"
+          ],
+          "lastModifyingUser": {
+            "displayName": "aurial",
+            "kind": "drive#user",
+            "me": true,
+            "permissionId": "00564904557210865577",
+            "emailAddress": "your-team@example.com",
+            "photoLink": "https://lh3.googleusercontent.com/a/ACg8ocIhlEhzzivYTCqomJ-JeXBIcQ6guwOhuqy_65GN6ai2QThzPw=s64"
+          },
+          "owners": [
+            {
+              "displayName": "aurial",
+              "kind": "drive#user",
+              "me": true,
+              "permissionId": "00564904557210865577",
+              "emailAddress": "your-team@example.com",
+              "photoLink": "https://lh3.googleusercontent.com/a/ACg8ocIhlEhzzivYTCqomJ-JeXBIcQ6guwOhuqy_65GN6ai2QThzPw=s64"
+            }
+          ],
+          "permissions": [
+            {
+              "kind": "drive#permission",
+              "id": "00564904557210865577",
+              "type": "user",
+              "emailAddress": "your-team@example.com",
+              "role": "owner",
+              "displayName": "aurial",
+              "photoLink": "https://lh3.googleusercontent.com/a/ACg8ocIhlEhzzivYTCqomJ-JeXBIcQ6guwOhuqy_65GN6ai2QThzPw=s64",
+              "deleted": false,
+              "pendingOwner": false
+            }
+          ],
+          "spaces": [
+            "drive"
+          ],
+          "capabilities": {
+            "canAcceptOwnership": false,
+            "canAddChildren": false,
+            "canAddMyDriveParent": false,
+            "canChangeCopyRequiresWriterPermission": true,
+            "canChangeItemDownloadRestriction": true,
+            "canChangeSecurityUpdateEnabled": false,
+            "canChangeViewersCanCopyContent": true,
+            "canComment": true,
+            "canCopy": true,
+            "canDelete": true,
+            "canDisableInheritedPermissions": false,
+            "canDownload": true,
+            "canEdit": true,
+            "canEnableInheritedPermissions": true,
+            "canListChildren": false,
+            "canModifyContent": true,
+            "canModifyContentRestriction": true,
+            "canModifyEditorContentRestriction": true,
+            "canModifyOwnerContentRestriction": true,
+            "canModifyLabels": false,
+            "canMoveChildrenWithinDrive": false,
+            "canMoveItemIntoTeamDrive": true,
+            "canMoveItemOutOfDrive": true,
+            "canMoveItemWithinDrive": true,
+            "canReadLabels": false,
+            "canReadRevisions": true,
+            "canRemoveChildren": false,
+            "canRemoveContentRestriction": false,
+            "canRemoveMyDriveParent": true,
+            "canRename": true,
+            "canShare": true,
+            "canTrash": true,
+            "canUntrash": true
+          },
+          "permissionIds": [
+            "00564904557210865577"
+          ],
+          "linkShareMetadata": {
+            "securityUpdateEligible": false,
+            "securityUpdateEnabled": true
+          },
+          "downloadRestrictions": {
+            "itemDownloadRestriction": {
+              "restrictedForReaders": false,
+              "restrictedForWriters": false
+            },
+            "effectiveDownloadRestrictionWithContext": {
+              "restrictedForReaders": false,
+              "restrictedForWriters": false
+            }
+          },
+          "kind": "drive#file",
+          "id": "1pfFL5168fGm0KQlk4Qxd7IH0En6tJFFE",
+          "name": "📑 Política de Privacidad – Aurial.pdf",
+          "mimeType": "application/pdf",
+          "starred": false,
+          "trashed": false,
+          "explicitlyTrashed": false,
+          "version": "3",
+          "webContentLink": "https://drive.google.com/uc?id=1pfFL5168fGm0KQlk4Qxd7IH0En6tJFFE&export=download",
+          "webViewLink": "https://drive.google.com/file/d/1pfFL5168fGm0KQlk4Qxd7IH0En6tJFFE/view?usp=drivesdk",
+          "iconLink": "https://drive-thirdparty.googleusercontent.com/16/type/application/pdf",
+          "hasThumbnail": true,
+          "thumbnailLink": "https://lh3.googleusercontent.com/drive-storage/AJQWtBO6uKyTXC9QoXpDQaBKIyvPOHSjsA_o75h-BNkqtGpHC3Dbxf7-aG0UyfJzkyWKQckEexmUntjG0EdKTHKx0xC2giYfSjpuKHdg_3dQDLoMoA=s220",
+          "thumbnailVersion": "1",
+          "viewedByMe": true,
+          "viewedByMeTime": "2025-10-08T10:19:21.007Z",
+          "createdTime": "2025-10-08T10:19:21.007Z",
+          "modifiedTime": "2025-10-08T10:19:15.000Z",
+          "modifiedByMeTime": "2025-10-08T10:19:15.000Z",
+          "modifiedByMe": true,
+          "shared": false,
+          "ownedByMe": true,
+          "viewersCanCopyContent": true,
+          "copyRequiresWriterPermission": false,
+          "writersCanShare": true,
+          "originalFilename": "📑 Política de Privacidad – Aurial.pdf",
+          "fullFileExtension": "pdf",
+          "fileExtension": "pdf",
+          "md5Checksum": "c9215ecf01dd473793b43c437fee01a0",
+          "sha1Checksum": "3da7de427e652b82e077141579f01c98a8b0e266",
+          "sha256Checksum": "b1f508c82a721ebc5c1d5ce58d6ffaaafe43021d22401ec65f6c504deb93cf2f",
+          "size": "78937",
+          "quotaBytesUsed": "78937",
+          "headRevisionId": "0B9PMfYGwRfv7bThTaXpYZGdTNlc5Zk1ETkZHOFVQdlZjSURRPQ",
+          "isAppAuthorized": false,
+          "inheritedPermissionsDisabled": false
+        }
+      }
+    ],
+    "Limpiar texto": [
+      {
+        "json": {
+          "cleanText": "Política de Privacidad Aurial Última actualización: [pon la fecha de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización.",
+          "sections": [
+            "Política de Privacidad Aurial Última actualización: [pon la fecha",
+            "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+          ]
+        }
+      }
+    ],
+    "Code": [
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#0",
+          "chunk_index": 0,
+          "start": 0,
+          "end": 300,
+          "total_chunks": 9,
+          "text": "Política de Privacidad Aurial Última actualización: 08/10/2025 En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. R",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#0",
+            "chunk_index": 0,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#1",
+          "chunk_index": 1,
+          "start": 250,
+          "end": 550,
+          "total_chunks": 9,
+          "text": "pas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico persona",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#1",
+            "chunk_index": 1,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#2",
+          "chunk_index": 2,
+          "start": 500,
+          "end": 800,
+          "total_chunks": 9,
+          "text": " Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#2",
+            "chunk_index": 2,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#3",
+          "chunk_index": 3,
+          "start": 750,
+          "end": 1050,
+          "total_chunks": 9,
+          "text": "pación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimi",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#3",
+            "chunk_index": 3,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#4",
+          "chunk_index": 4,
+          "start": 1000,
+          "end": 1300,
+          "total_chunks": 9,
+          "text": " para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquie",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#4",
+            "chunk_index": 4,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#5",
+          "chunk_index": 5,
+          "start": 1250,
+          "end": 1550,
+          "total_chunks": 9,
+          "text": "miento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas ",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#5",
+            "chunk_index": 5,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#6",
+          "chunk_index": 6,
+          "start": 1500,
+          "end": 1800,
+          "total_chunks": 9,
+          "text": "decuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad ",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#6",
+            "chunk_index": 6,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#7",
+          "chunk_index": 7,
+          "start": 1750,
+          "end": 2050,
+          "total_chunks": 9,
+          "text": "Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actual",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#7",
+            "chunk_index": 7,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      },
+      {
+        "json": {
+          "doc_id": "doc_1115614064_08102025",
+          "chunk_id": "doc_1115614064_08102025#8",
+          "chunk_index": 8,
+          "start": 2000,
+          "end": 2249,
+          "total_chunks": 9,
+          "text": ". Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización.",
+          "payload": {
+            "doc_id": "doc_1115614064_08102025",
+            "chunk_id": "doc_1115614064_08102025#8",
+            "chunk_index": 8,
+            "total_chunks": 9,
+            "sections": [
+              "Política de Privacidad Aurial Última actualización: [pon la fecha",
+              "de hoy] En Aurial nos tomamos muy en serio la privacidad de tus datos. Por eso queremos informarte de forma clara y sencilla sobre cómo tratamos la información que nos proporcionas cuando participas en nuestro formulario de pre-lanzamiento. 1. Responsable del tratamiento de datos Responsable: Aurial (proyecto en fase de lanzamiento) Correo de contacto: your-team@example.com 2. Datos que recogemos A través del formulario de pre-lanzamiento de Aurial recopilamos: Tu correo electrónico personal El sector de interés que mejor describe tu negocio No solicitamos ningún otro dato personal. 3. Finalidad del tratamiento La información recogida se utiliza exclusivamente para: Gestionar tu participación en el pre-lanzamiento de Aurial Contactarte cuando nuestra web y servicios estén disponibles Informarte sobre la oferta especial de lanzamiento (chatbot gratuito de por vida con la contratación de servicios) 4. Legitimación legal La base legal para el tratamiento de tus datos es tu consentimiento al facilitarnos tu correo y seleccionar tu sector de interés en el formulario. 5. Conservación de los datos Tus datos se conservarán hasta que: Te des de baja voluntariamente, Retires tu consentimiento, O finalice el proyecto Aurial. En cualquier momento puedes solicitar la eliminación de tu información. 6. Destinatarios de los datos Tus datos se almacenan en Google Forms, herramienta proporcionada por Google LLC. Google garantiza un nivel adecuado de protección de datos bajo las cláusulas contractuales tipo de la Comisión Europea. Aurial no comparte tus datos con terceros para fines comerciales. 7. Derechos de los usuarios Puedes ejercer tus derechos de: Acceso Rectificación Supresión Limitación del tratamiento Oposición Portabilidad Escribiendo un correo a: your-team@example.com 8. Baja y retirada del consentimiento Puedes darte de baja o retirar tu consentimiento en cualquier momento enviando un correo a your-team@example.com. 9. Actualización de la política Aurial podrá actualizar esta Política de Privacidad cuando sea necesario. Cualquier cambio será notificado a través de nuestra web o medios de contacto habilitados. Aurial Impulsamos tu negocio con IA y automatización."
+            ],
+            "source": "aurial_privacy_policy",
+            "updated_at": "2025-10-08T14:17:32+02:00",
+            "chunk_size": 300,
+            "chunk_overlap": 50,
+            "language": "es"
+          }
+        }
+      }
+    ],
+    "Message a model": [
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde al encabezado y la introducción de la Política de Privacidad de Aurial, incluyendo la fecha de última actualización y el inicio de la enumeración de secciones sobre el tratamiento de datos en el formulario de pre-lanzamiento.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde a la sección inicial de la Política de Privacidad de Aurial, donde se introduce el formulario de pre-lanzamiento, se identifica al responsable del tratamiento de datos y se describen los datos personales que se recopilan.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento forma parte de la sección 2 \"Datos que recogemos\" y la sección 3 \"Finalidad del tratamiento\" en la Política de Privacidad de Aurial, donde se detalla qué datos personales se recopilan mediante el formulario de pre-lanzamiento y para qué se utilizan dichos datos.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento forma parte del apartado 3. Finalidad del tratamiento, donde se especifican los usos de los datos recogidos en el formulario de pre-lanzamiento de Aurial.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde a la sección 4 y parte de la sección 5 de la Política de Privacidad de Aurial, donde se expone la base legal para el tratamiento de datos (consentimiento del usuario) y las condiciones para la conservación de los datos personales.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde a la sección 5 y al inicio de la sección 6 del documento, que tratan sobre la conservación de los datos personales recopilados y los destinatarios de dichos datos en la Política de Privacidad de Aurial.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Este fragmento corresponde a la sección 6 y parte de la sección 7 de la Política de Privacidad de Aurial, donde se describen los destinatarios de los datos y los derechos de los usuarios sobre su información personal.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde a los apartados 7 a 9 de la Política de Privacidad de Aurial, que tratan sobre los derechos de los usuarios para ejercer control sobre sus datos, el procedimiento para darse de baja o retirar el consentimiento, y la actualización de la política de privacidad.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      },
+      {
+        "json": {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "El fragmento corresponde al apartado final (\"9. Actualización de la política\") de la Política de Privacidad de Aurial, donde se explica que la política puede ser actualizada y que los cambios serán notificados a través de la web o medios habilitados.",
+            "refusal": null,
+            "annotations": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Documento creado": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Descargar Documento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Documento": {
+      "main": [
+        [
+          {
+            "node": "Extrear texto PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrear texto PDF": {
+      "main": [
+        [
+          {
+            "node": "Limpiar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento actualizado": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar texto": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store1",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Documentos 1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reranker Cohere1": {
+      "ai_reranker": [
+        [
+          {
+            "node": "Documentos 1",
+            "type": "ai_reranker",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documentos 1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        []
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "fc60ca9f-42a5-42f4-a3ce-0d51040943ba",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2f3f7c63c69c6ada3d364679a8d1ee0666860ed5aae5c90ea6406b68da19cdfc"
+  },
+  "id": "VUEwCT4THwFAzNKO",
+  "tags": []
+}
